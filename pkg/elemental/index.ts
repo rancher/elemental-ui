@@ -377,11 +377,13 @@ export default function($plugin: IPlugin) {
         },
 
         // --- resource page: generated list/detail/edit + list config ---
-        // provisioning.cattle.io.cluster always has at least the `local` row on the test host,
-        // so the generated list is never empty.
+        // Global roles always have rows (the built-in roles), and the host lists them generically.
+        // A type with its own host list component (provisioning clusters, settings, users...)
+        // ignores the configured headers. The management store doesn't paginate this type, so the
+        // headers are `localHeaders`.
         {
-          type:       'provisioning.cattle.io.cluster',
-          label:      'Compat Clusters',
+          type:       'management.cattle.io.globalrole',
+          label:      'Compat Global Roles',
           can:        {
             create: false, edit: false, remove: false, yaml: true
           },
