@@ -25,6 +25,9 @@ const RESOURCE_TYPES = {
   POD:          'pod',
   SETTING:      'management.cattle.io.setting',
   MGMT_CLUSTER: 'management.cattle.io.cluster',
+  // The management store only paginates `management.cattle.io.cluster` for specific UI contexts,
+  // which the Resources API doesn't pass. Secrets are enabled there with no context.
+  MGMT_SECRET:  'secret',
 };
 
 const NS = 'default';
@@ -34,7 +37,7 @@ const SETUP_POD = 'ext-compat-pod';
 // Created and removed by the probes themselves, so each one is re-runnable (the compatibility
 // suite retries up to 3 times in run mode).
 const PROBE_CM = 'ext-compat-resources-api-cm';
-const PROBE_SETTING = 'ext-compat-probe-setting';
+const PROBE_SECRET = 'ext-compat-probe-secret';
 
 const MIN_VERSION = 'v2.15.0';
 
@@ -207,7 +210,9 @@ const clusterDelete = () => withApi('CLUSTER DELETE', async(api) => {
   let gone = false;
 
   try {
-    const after = await api.cluster.find(RESOURCE_TYPES.CONFIG_MAP, id);
+    // force: delete doesn't evict the store's cache (the watch does, a moment later), so a plain
+    // find straight after it can still return the cached copy
+    const after = await api.cluster.find(RESOURCE_TYPES.CONFIG_MAP, id, { force: true });
 
     gone = !after;
   } catch {
@@ -258,7 +263,7 @@ const mgmtFindAll = () => withApi('MGMT FINDALL', async(api) => {
 });
 
 const mgmtFindFilteredTransient = () => withApi('MGMT FINDFILTERED TRANSIENT', async(api) => {
-  const page = await api.mgmt.findFiltered(RESOURCE_TYPES.MGMT_CLUSTER, {
+  const page = await api.mgmt.findFiltered(RESOURCE_TYPES.MGMT_SECRET, {
     transient:  true,
     pagination: {
       page: 1, pageSize: 1, filters: [], sort: []
@@ -269,13 +274,13 @@ const mgmtFindFilteredTransient = () => withApi('MGMT FINDFILTERED TRANSIENT', a
 });
 
 const mgmtFindFilteredPage = () => withApi('MGMT FINDFILTERED PAGE', async(api) => {
-  const clusters = await api.mgmt.findFiltered(RESOURCE_TYPES.MGMT_CLUSTER, {
+  const secrets = await api.mgmt.findFiltered(RESOURCE_TYPES.MGMT_SECRET, {
     pagination: {
       page: 1, pageSize: 1, filters: [], sort: []
     }
   });
 
-  return `MGMT FINDFILTERED PAGE OK: ${ Array.isArray(clusters) && clusters.length <= 1 }`;
+  return `MGMT FINDFILTERED PAGE OK: ${ Array.isArray(secrets) && secrets.length <= 1 }`;
 });
 
 const mgmtFindFilteredLabel = () => withApi('MGMT FINDFILTERED LABEL', async(api) => {
@@ -288,31 +293,36 @@ const mgmtFindFilteredLabel = () => withApi('MGMT FINDFILTERED LABEL', async(api
 /**
  * Management-scoped write lifecycle: create -> update -> replace -> delete.
  *
- * Target is a management.cattle.io.setting named by the probe. Settings are plain CRs and the
- * Settings UI creates them through the same path, but this is the one probe whose write target
- * is not exercised elsewhere in the suite - if a Rancher version rejects it, this reports FAILED
- * with the server message rather than silently passing.
+ * Target is a secret in the management store, which is a built-in type. On 2.15 `update` only
+ * sends a strategic merge patch, which custom resources (most `management.cattle.io` types)
+ * reject. The fallback to merge patch is 2.16+ (rancher/dashboard#19331). Settings can't be used
+ * either: Rancher rejects PATCH on them.
  */
 const mgmtCrud = () => withApi('MGMT CRUD', async(api) => {
+  const id = `${ NS }/${ PROBE_SECRET }`;
+
   try {
-    await api.mgmt.delete(RESOURCE_TYPES.SETTING, PROBE_SETTING);
+    await api.mgmt.delete(RESOURCE_TYPES.MGMT_SECRET, id);
   } catch {}
 
   await api.mgmt.create({
-    type: RESOURCE_TYPES.SETTING, metadata: { name: PROBE_SETTING }, value: 'v1'
+    type:     RESOURCE_TYPES.MGMT_SECRET,
+    metadata: {
+      name: PROBE_SECRET, namespace: NS, annotations: { probe: 'v1' }
+    }
   });
-  await api.mgmt.update(RESOURCE_TYPES.SETTING, PROBE_SETTING, { value: 'v2' });
+  await api.mgmt.update(RESOURCE_TYPES.MGMT_SECRET, id, { metadata: { annotations: { probe: 'v2' } } });
 
-  const patched = await api.mgmt.find(RESOURCE_TYPES.SETTING, PROBE_SETTING);
+  const patched = await api.mgmt.find(RESOURCE_TYPES.MGMT_SECRET, id, { force: true });
 
-  patched.value = 'v3';
-  await api.mgmt.replace(RESOURCE_TYPES.SETTING, PROBE_SETTING, patched);
+  patched.metadata.annotations.probe = 'v3';
+  await api.mgmt.replace(RESOURCE_TYPES.MGMT_SECRET, id, patched);
 
-  const replaced = await api.mgmt.find(RESOURCE_TYPES.SETTING, PROBE_SETTING);
+  const replaced = await api.mgmt.find(RESOURCE_TYPES.MGMT_SECRET, id, { force: true });
 
-  await api.mgmt.delete(RESOURCE_TYPES.SETTING, PROBE_SETTING);
+  await api.mgmt.delete(RESOURCE_TYPES.MGMT_SECRET, id);
 
-  return `MGMT CRUD OK: ${ replaced?.value }`;
+  return `MGMT CRUD OK: ${ replaced?.metadata?.annotations?.probe }`;
 });
 
 const probes = [

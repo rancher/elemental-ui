@@ -377,11 +377,14 @@ export default function($plugin: IPlugin) {
         },
 
         // --- resource page: generated list/detail/edit + list config ---
-        // provisioning.cattle.io.cluster always has at least the `local` row on the test host,
-        // so the generated list is never empty.
+        // Node drivers always have rows (the built-in drivers), and the host lists them generically.
+        // Avoid a type with its own host list component (provisioning clusters, settings, users...),
+        // which ignores the configured headers, and one the host hides from every nav with
+        // `ignoreType` (global roles, role templates, users...). The management store doesn't
+        // paginate this type, so the headers are `localHeaders`.
         {
-          type:       'provisioning.cattle.io.cluster',
-          label:      'Compat Clusters',
+          type:       'management.cattle.io.nodedriver',
+          label:      'Compat Node Drivers',
           can:        {
             create: false, edit: false, remove: false, yaml: true
           },
@@ -432,19 +435,21 @@ export default function($plugin: IPlugin) {
           }
         },
 
-        // --- group with an explicit default child: clicking the header opens the 2nd child ---
+        // --- group with a chosen default child: clicking the header opens it ---
+        // `sideMenu.default` is declared and documented but the shell never reads it: a group
+        // without a component opens its first child after weight ordering. So the default is set by
+        // listing it first, and the sibling proves the header didn't just open any child.
         {
           name:     'compat-group-default',
           label:    'Compat Group Default',
           sideMenu: {
             weight:   60,
-            default:  'compat-default-target',
             children: [
               {
-                name: 'compat-default-sibling', label: 'Compat Default Sibling', component: () => import('./pages/prodRegGroupDefaultSibling.vue')
+                name: 'compat-default-target', label: 'Compat Default Target', component: () => import('./pages/prodRegGroupDefault.vue')
               },
               {
-                name: 'compat-default-target', label: 'Compat Default Target', component: () => import('./pages/prodRegGroupDefault.vue')
+                name: 'compat-default-sibling', label: 'Compat Default Sibling', component: () => import('./pages/prodRegGroupDefaultSibling.vue')
               }
             ]
           }
