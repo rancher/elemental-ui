@@ -377,13 +377,14 @@ export default function($plugin: IPlugin) {
         },
 
         // --- resource page: generated list/detail/edit + list config ---
-        // Global roles always have rows (the built-in roles), and the host lists them generically.
-        // A type with its own host list component (provisioning clusters, settings, users...)
-        // ignores the configured headers. The management store doesn't paginate this type, so the
-        // headers are `localHeaders`.
+        // Node drivers always have rows (the built-in drivers), and the host lists them generically.
+        // Avoid a type with its own host list component (provisioning clusters, settings, users...),
+        // which ignores the configured headers, and one the host hides from every nav with
+        // `ignoreType` (global roles, role templates, users...). The management store doesn't
+        // paginate this type, so the headers are `localHeaders`.
         {
-          type:       'management.cattle.io.globalrole',
-          label:      'Compat Global Roles',
+          type:       'management.cattle.io.nodedriver',
+          label:      'Compat Node Drivers',
           can:        {
             create: false, edit: false, remove: false, yaml: true
           },

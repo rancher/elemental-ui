@@ -28,8 +28,6 @@ const RESOURCE_TYPES = {
   // The management store only paginates `management.cattle.io.cluster` for specific UI contexts,
   // which the Resources API doesn't pass. Secrets are enabled there with no context.
   MGMT_SECRET:  'secret',
-  // Settings reject PATCH, so the management write probes use a plain CRD
-  GLOBAL_ROLE:  'management.cattle.io.globalrole',
 };
 
 const NS = 'default';
@@ -39,7 +37,7 @@ const SETUP_POD = 'ext-compat-pod';
 // Created and removed by the probes themselves, so each one is re-runnable (the compatibility
 // suite retries up to 3 times in run mode).
 const PROBE_CM = 'ext-compat-resources-api-cm';
-const PROBE_GLOBAL_ROLE = 'ext-compat-probe-globalrole';
+const PROBE_SECRET = 'ext-compat-probe-secret';
 
 const MIN_VERSION = 'v2.15.0';
 
@@ -295,34 +293,36 @@ const mgmtFindFilteredLabel = () => withApi('MGMT FINDFILTERED LABEL', async(api
 /**
  * Management-scoped write lifecycle: create -> update -> replace -> delete.
  *
- * Target is a management.cattle.io.globalrole named by the probe, with no rules so it grants
- * nothing. Settings can't be used: Rancher rejects PATCH on them. If a Rancher version rejects the
- * global role, this reports FAILED with the server message rather than silently passing.
+ * Target is a secret in the management store, which is a built-in type. On 2.15 `update` only
+ * sends a strategic merge patch, which custom resources (most `management.cattle.io` types)
+ * reject. The fallback to merge patch is 2.16+ (rancher/dashboard#19331). Settings can't be used
+ * either: Rancher rejects PATCH on them.
  */
 const mgmtCrud = () => withApi('MGMT CRUD', async(api) => {
+  const id = `${ NS }/${ PROBE_SECRET }`;
+
   try {
-    await api.mgmt.delete(RESOURCE_TYPES.GLOBAL_ROLE, PROBE_GLOBAL_ROLE);
+    await api.mgmt.delete(RESOURCE_TYPES.MGMT_SECRET, id);
   } catch {}
 
   await api.mgmt.create({
-    type:        RESOURCE_TYPES.GLOBAL_ROLE,
-    metadata:    { name: PROBE_GLOBAL_ROLE },
-    displayName: 'Extension compatibility probe',
-    description: 'v1',
-    rules:       []
+    type:     RESOURCE_TYPES.MGMT_SECRET,
+    metadata: {
+      name: PROBE_SECRET, namespace: NS, annotations: { probe: 'v1' }
+    }
   });
-  await api.mgmt.update(RESOURCE_TYPES.GLOBAL_ROLE, PROBE_GLOBAL_ROLE, { description: 'v2' });
+  await api.mgmt.update(RESOURCE_TYPES.MGMT_SECRET, id, { metadata: { annotations: { probe: 'v2' } } });
 
-  const patched = await api.mgmt.find(RESOURCE_TYPES.GLOBAL_ROLE, PROBE_GLOBAL_ROLE);
+  const patched = await api.mgmt.find(RESOURCE_TYPES.MGMT_SECRET, id, { force: true });
 
-  patched.description = 'v3';
-  await api.mgmt.replace(RESOURCE_TYPES.GLOBAL_ROLE, PROBE_GLOBAL_ROLE, patched);
+  patched.metadata.annotations.probe = 'v3';
+  await api.mgmt.replace(RESOURCE_TYPES.MGMT_SECRET, id, patched);
 
-  const replaced = await api.mgmt.find(RESOURCE_TYPES.GLOBAL_ROLE, PROBE_GLOBAL_ROLE);
+  const replaced = await api.mgmt.find(RESOURCE_TYPES.MGMT_SECRET, id, { force: true });
 
-  await api.mgmt.delete(RESOURCE_TYPES.GLOBAL_ROLE, PROBE_GLOBAL_ROLE);
+  await api.mgmt.delete(RESOURCE_TYPES.MGMT_SECRET, id);
 
-  return `MGMT CRUD OK: ${ replaced?.description }`;
+  return `MGMT CRUD OK: ${ replaced?.metadata?.annotations?.probe }`;
 });
 
 const probes = [
