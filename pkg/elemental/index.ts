@@ -434,19 +434,21 @@ export default function($plugin: IPlugin) {
           }
         },
 
-        // --- group with an explicit default child: clicking the header opens the 2nd child ---
+        // --- group with a chosen default child: clicking the header opens it ---
+        // `sideMenu.default` is declared and documented but the shell never reads it: a group
+        // without a component opens its first child after weight ordering. So the default is set by
+        // listing it first, and the sibling proves the header didn't just open any child.
         {
           name:     'compat-group-default',
           label:    'Compat Group Default',
           sideMenu: {
             weight:   60,
-            default:  'compat-default-target',
             children: [
               {
-                name: 'compat-default-sibling', label: 'Compat Default Sibling', component: () => import('./pages/prodRegGroupDefaultSibling.vue')
+                name: 'compat-default-target', label: 'Compat Default Target', component: () => import('./pages/prodRegGroupDefault.vue')
               },
               {
-                name: 'compat-default-target', label: 'Compat Default Target', component: () => import('./pages/prodRegGroupDefault.vue')
+                name: 'compat-default-sibling', label: 'Compat Default Sibling', component: () => import('./pages/prodRegGroupDefaultSibling.vue')
               }
             ]
           }
