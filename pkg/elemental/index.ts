@@ -368,14 +368,6 @@ export default function($plugin: IPlugin) {
         resources: { hideSystemResources: true }
       },
       [
-        // --- plain custom page (landing route: first item after weight ordering) ---
-        {
-          name:      'compat-overview',
-          label:     'Compat Overview',
-          component: () => import('./pages/prodRegOverview.vue'),
-          sideMenu:  { weight: 100 }
-        },
-
         // --- resource page: generated list/detail/edit + list config ---
         // Node drivers always have rows (the built-in drivers), and the host lists them generically.
         // Avoid a type with its own host list component (provisioning clusters, settings, users...),
@@ -471,6 +463,16 @@ export default function($plugin: IPlugin) {
           component: () => import('./pages/prodRegGatedHidden.vue'),
           enable:    { ifHaveType: 'elemental.compat.does.not.exist' },
           sideMenu:  { weight: 40 }
+        },
+
+        // --- plain custom page: the product's landing route ---
+        // Listed last on purpose, with the highest weight: it only becomes the landing route if the
+        // host sorts the pages by weight
+        {
+          name:      'compat-overview',
+          label:     'Compat Overview',
+          component: () => import('./pages/prodRegOverview.vue'),
+          sideMenu:  { weight: 100 }
         }
       ]
     );
